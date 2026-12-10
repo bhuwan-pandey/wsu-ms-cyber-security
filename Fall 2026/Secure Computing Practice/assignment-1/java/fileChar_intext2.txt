@@ -1,0 +1,1 @@
+Character 'a' occurs 12 times.

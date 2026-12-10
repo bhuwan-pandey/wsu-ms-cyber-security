@@ -1,0 +1,3 @@
+Machine representation of the source code.
+A compiler will be used to produce a machine representation of your source code.
+The resulting representation may show your code as hexadecimal or binary formats.

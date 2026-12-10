@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Flitter Cell Explorer</title>
+    <meta name="vipcs" content="" />
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 16px;
+        font:
+          14px/1.45 system-ui,
+          sans-serif;
+        color: #111;
+        background: #fff;
+      }
+      h1 {
+        font-size: 16px;
+        margin: 0 0 4px;
+      }
+      #verdict {
+        margin: 0 0 10px;
+        color: #555;
+        max-width: 80ch;
+      }
+      .ctrl {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+      button,
+      input {
+        font: inherit;
+      }
+      button[aria-pressed="true"] {
+        font-weight: 700;
+      }
+      .main {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        gap: 12px;
+      }
+      .fig {
+        position: relative;
+        height: 560px;
+        border: 1px solid #ddd;
+      }
+      .fig > svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .map {
+        position: relative;
+        aspect-ratio: 780/665;
+        border: 1px solid #ddd;
+        margin-top: 10px;
+      }
+      .map svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .kv {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0 10px;
+        margin: 6px 0;
+      }
+      .kv dt {
+        color: #666;
+      }
+      .kv dd {
+        margin: 0;
+      }
+      ul.chk {
+        padding-left: 18px;
+        margin: 6px 0;
+      }
+      li.ok {
+        color: #166534;
+      }
+      li.no {
+        color: #991b1b;
+      }
+      li.ok::marker {
+        content: "✓ ";
+      }
+      li.no::marker {
+        content: "✗ ";
+      }
+      .note {
+        color: #666;
+        font-size: 12px;
+        margin: 4px 0;
+      }
+      @media (max-width: 760px) {
+        .main {
+          grid-template-columns: 1fr;
+        }
+        .fig {
+          height: 440px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="title"></h1>
+    <p id="verdict"></p>
+    <div class="ctrl">
+      <span
+        ><button id="bA" aria-pressed="true">Scenario A</button>
+        <button id="bB" aria-pressed="false">Scenario B</button></span
+      >
+      <label><input type="checkbox" id="ctx" checked /> other contacts</label>
+      <input
+        type="search"
+        id="q"
+        placeholder="@name or ID, Enter"
+        aria-label="Find account"
+      />
+    </div>
+    <div class="main">
+      <div>
+        <div class="fig" id="fig"><svg id="g"></svg></div>
+        <p class="note">
+          employee (blue) - handler (red) - middleman (orange) - leader (purple)
+          - other (grey). Scroll to zoom or drag to pan.
+        </p>
+      </div>
+      <div>
+        <div id="dossier">Click a node.</div>
+        <div class="map"><svg id="m" viewBox="15 25 780 665"></svg></div>
+      </div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <script>
+      {
+        const COL = {
+          Employee: "#2563eb",
+          Handler: "#dc2626",
+          Middleman: "#f59e0b",
+          "Fearless Leader": "#7c3aed",
+          Contact: "#bbb",
+        };
+        const XY = {
+          Koul: [398, 386],
+          Prounov: [430, 358],
+          Kouvnic: [372, 128],
+          Kannvic: [291, 280],
+          Solvenz: [434, 227],
+          Ryzkland: [567, 99],
+          Otello: [236, 224],
+          Tulamuk: [569, 287],
+          Solank: [415, 451],
+          Pasko: [340, 521],
+          Transpasko: [277, 491],
+          Sresk: [454, 632],
+        };
+        const SIZE = {
+          Koul: "large (>1M)",
+          Prounov: "large (>500k)",
+          Kouvnic: "mid-sized",
+          Kannvic: "mid-sized",
+          Solvenz: "mid-sized",
+        };
+        const sizeOf = (c) =>
+          SIZE[c] ||
+          (["Otello", "Transpasko", "Tulamuk"].includes(c)
+            ? "small, abroad"
+            : "small");
+        const TXT = {
+          A: [
+            "Scenario A fits: one employee, three handlers, one middleman, one leader",
+            "@schaffter's three handlers never link to each other and all report to one lowprofile middleman, @good, whose only other contacts are the leader @szemeredi and one more account. This matches structure A almost exactly, the one mismatch is that the leader lives in a midsized city.",
+          ],
+          B: [
+            "Scenario B is a weaker fit: the middlemen talk to too many people",
+            "The best B shaped cell (@ramiller and @jantke) has middlemen who each talk to four other accounts instead of one or two, and who live in the two biggest cities instead of smaller nearby towns.",
+          ],
+        };
+        const esc = (s) =>
+          String(s).replace(
+            /[&<>"']/g,
+            (c) =>
+              ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              })[c],
+          );
+        const svg = d3.select("#g"),
+          fig = document.getElementById("fig"),
+          msvg = d3.select("#m");
+        let DATA,
+          cur = "A",
+          sel = null,
+          sim,
+          zoomG,
+          nodeSel,
+          linkSel,
+          labelSel,
+          adj;
+        msvg
+          .append("image")
+          .attr("href", "flovania.jpg")
+          .attr("width", 1206)
+          .attr("height", 769);
+        const mLinks = msvg.append("g"),
+          mNodes = msvg.append("g");
+        fetch("cells.json")
+          .then((r) => r.json())
+          .then((d) => {
+            DATA = d;
+            render();
+          })
+          .catch(() => {
+            document.getElementById("verdict").textContent =
+              "Could not load the network data.";
+          });
+
+        function core(nodes) {
+          return nodes.filter((n) => n.role !== "Contact");
+        }
+        function anchor(n, W, H, nodes) {
+          const by = (r) => core(nodes).filter((x) => x.role === r);
+          const row = {
+            "Fearless Leader": 0.1,
+            Middleman: 0.34,
+            Handler: 0.6,
+            Employee: 0.86,
+          }[n.role];
+          const grp = by(n.role),
+            i = grp.indexOf(n),
+            k = grp.length;
+          return [
+            W * (0.5 + (i - (k - 1) / 2) * Math.min(0.22, 0.8 / k)),
+            H * row,
+          ];
+        }
+        function render() {
+          const { nodes: N0, edges: E0 } = DATA[cur],
+            showCtx = document.getElementById("ctx").checked;
+          document.getElementById("title").textContent = TXT[cur][0];
+          document.getElementById("verdict").textContent = TXT[cur][1];
+          const nodes = N0.filter((n) => showCtx || n.role !== "Contact").map(
+            (n) => ({ ...n }),
+          );
+          const ids = new Set(nodes.map((n) => n.id));
+          const links = E0.filter(([a, b]) => ids.has(a) && ids.has(b)).map(
+            ([a, b]) => ({ source: a, target: b }),
+          );
+          adj = new Map(nodes.map((n) => [n.id, new Set()]));
+          links.forEach((l) => {
+            adj.get(l.source).add(l.target);
+            adj.get(l.target).add(l.source);
+          });
+          const W = fig.clientWidth,
+            H = fig.clientHeight;
+          nodes.forEach((n) => {
+            if (n.role !== "Contact") {
+              [n.fx, n.fy] = anchor(n, W, H, nodes);
+            }
+          });
+          svg.selectAll("*").remove();
+          zoomG = svg.append("g");
+          svg.call(
+            d3
+              .zoom()
+              .scaleExtent([0.4, 5])
+              .on("zoom", (e) => zoomG.attr("transform", e.transform)),
+          );
+          const isCore = (l) => {
+            const a = nodes.find((n) => n.id === (l.source.id ?? l.source)),
+              b = nodes.find((n) => n.id === (l.target.id ?? l.target));
+            return a.role !== "Contact" && b.role !== "Contact";
+          };
+          links.forEach((l) => (l.core = isCore(l)));
+          linkSel = zoomG
+            .append("g")
+            .selectAll("line")
+            .data(links)
+            .join("line")
+            .attr("stroke", (l) => (l.core ? "#111" : "#bbb"))
+            .attr("stroke-width", (l) => (l.core ? 2.4 : 0.7))
+            .attr("stroke-opacity", (l) => (l.core ? 0.9 : 0.55));
+          nodeSel = zoomG
+            .append("g")
+            .selectAll("circle")
+            .data(nodes)
+            .join("circle")
+            .attr("r", (n) => (n.role === "Contact" ? 4 : 13))
+            .attr("fill", (n) => COL[n.role])
+            .attr("stroke", "#fff")
+            .attr("stroke-width", (n) => (n.role === "Contact" ? 1 : 3))
+            .style("cursor", "pointer")
+            .on("click", (e, n) => {
+              e.stopPropagation();
+              select(n);
+            });
+          nodeSel
+            .append("title")
+            .text((n) => `${n.name} · ${n.links} links · ${n.city}`);
+          labelSel = zoomG
+            .append("g")
+            .selectAll("text")
+            .data(nodes.filter((n) => n.role !== "Contact"))
+            .join("text")
+            .text((n) => n.name)
+            .attr("font-size", W < 600 ? 11 : 13)
+            .attr("font-weight", 600)
+            .attr("fill", "#111")
+            .attr("text-anchor", W < 600 ? "middle" : "start")
+            .attr("dx", W < 600 ? 0 : 18)
+            .attr("dy", W < 600 ? 28 : 4)
+            .attr("paint-order", "stroke")
+            .attr("stroke", "#fff")
+            .attr("stroke-width", 4)
+            .style("pointer-events", "none");
+          svg.on("click", () => select(null));
+          sim && sim.stop();
+          sim = d3
+            .forceSimulation(nodes)
+            .force(
+              "link",
+              d3
+                .forceLink(links)
+                .id((n) => n.id)
+                .distance((l) => (l.core ? 80 : 34))
+                .strength(0.5),
+            )
+            .force("charge", d3.forceManyBody().strength(-26))
+            .force(
+              "collide",
+              d3.forceCollide((n) => (n.role === "Contact" ? 6 : 20)),
+            )
+            .force("x", d3.forceX(W / 2).strength(0.02))
+            .force("y", d3.forceY(H / 2).strength(0.02))
+            .on("tick", () => {
+              linkSel
+                .attr("x1", (l) => l.source.x)
+                .attr("y1", (l) => l.source.y)
+                .attr("x2", (l) => l.target.x)
+                .attr("y2", (l) => l.target.y);
+              nodeSel.attr("cx", (n) => n.x).attr("cy", (n) => n.y);
+              labelSel.attr("x", (n) => n.x).attr("y", (n) => n.y);
+            });
+          if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            sim.tick(300);
+            sim.stop();
+            sim.on("tick")();
+          }
+          drawMap(nodes);
+          const prev = sel && nodes.find((n) => n.id === sel.id);
+          select(prev || nodes.find((n) => n.role === "Employee"));
+        }
+        function drawMap(nodes) {
+          const c = core(nodes),
+            cnt = {},
+            P = new Map();
+          c.forEach((n) => {
+            const k = (cnt[n.city] = (cnt[n.city] || 0) + 1),
+              [x, y] = XY[n.city];
+            P.set(n.id, [
+              x + 18 + 20 * ((k - 1) % 3),
+              y - 12 + 20 * Math.floor((k - 1) / 3),
+            ]);
+          });
+          const L = [];
+          c.forEach((a) =>
+            c.forEach((b) => {
+              if (a.id < b.id && adj.get(a.id).has(b.id))
+                L.push([P.get(a.id), P.get(b.id)]);
+            }),
+          );
+          mLinks
+            .selectAll("line")
+            .data(L)
+            .join("line")
+            .attr("x1", (d) => d[0][0])
+            .attr("y1", (d) => d[0][1])
+            .attr("x2", (d) => d[1][0])
+            .attr("y2", (d) => d[1][1])
+            .attr("stroke", "#111")
+            .attr("stroke-width", 2)
+            .attr("opacity", 0.75);
+          mNodes
+            .selectAll("circle")
+            .data(c, (n) => n.id)
+            .join("circle")
+            .attr("cx", (n) => P.get(n.id)[0])
+            .attr("cy", (n) => P.get(n.id)[1])
+            .attr("r", 9)
+            .attr("fill", (n) => COL[n.role])
+            .attr("stroke", "#fff")
+            .attr("stroke-width", 2.5)
+            .style("cursor", "pointer")
+            .on("click", (e, n) =>
+              select(nodeSel.data().find((x) => x.id === n.id)),
+            );
+        }
+        function checks(n) {
+          const nb = [...adj.get(n.id)],
+            all = nodeSel.data(),
+            R = (id) => all.find((x) => x.id === id)?.role;
+          const handN = nb.filter((i) => R(i) === "Handler").length,
+            leadN = nb.filter((i) => R(i) === "Fearless Leader").length;
+          const raw = DATA[cur].edges,
+            full = new Set(
+              raw.flatMap(([a, b]) =>
+                a === n.id ? [b] : b === n.id ? [a] : [],
+              ),
+            );
+          const byId = new Map(DATA[cur].nodes.map((x) => [x.id, x]));
+          const s = sizeOf(n.city);
+          if (n.role === "Employee")
+            return [
+              [
+                n.links >= 37 && n.links <= 43,
+                `About 40 contacts (has ${n.links})`,
+              ],
+              [handN === 3, `Linked to 3 handlers (${handN})`],
+            ];
+          if (n.role === "Handler") {
+            const peer = [...full].some((i) => byId.get(i)?.role === "Handler");
+            return [
+              [
+                n.links >= 30 && n.links <= 40,
+                `30–40 contacts (has ${n.links})`,
+              ],
+              [!peer, "No link to the other handlers"],
+              [nb.some((i) => R(i) === "Middleman"), "Linked to a middleman"],
+            ];
+          }
+          if (n.role === "Middleman") {
+            const other = n.links - handN;
+            return [
+              [leadN === 1, "Linked to the leader"],
+              [
+                other <= 2,
+                `Only one or two others besides handlers (has ${other})`,
+              ],
+              [
+                !s.startsWith("large"),
+                `Smaller town than the cell (${n.city}, ${s})`,
+              ],
+            ];
+          }
+          if (n.role === "Fearless Leader") {
+            const intl = [...full].filter(
+              (i) => byId.get(i) && byId.get(i).country !== "Flovania",
+            ).length;
+            return [
+              [n.links > 100, `Well over 100 links (has ${n.links})`],
+              [intl > 0, `International contacts (${intl})`],
+              [s.startsWith("large"), `Large city (${n.city} is ${s})`],
+            ];
+          }
+          return [];
+        }
+        function select(n) {
+          sel = n;
+          const box = document.getElementById("dossier");
+          nodeSel &&
+            nodeSel.attr("opacity", (d) =>
+              !n || d.id === n.id || adj.get(n.id).has(d.id) ? 1 : 0.18,
+            );
+          linkSel &&
+            linkSel.attr("opacity", (l) =>
+              !n || l.source.id === n.id || l.target.id === n.id ? 1 : 0.15,
+            );
+          mNodes
+            .selectAll("circle")
+            .attr("r", (d) => (n && d.id === n.id ? 13 : 9));
+          if (!n) {
+            box.innerHTML = "Click a node.";
+            return;
+          }
+          const ck = checks(n),
+            nb = [...adj.get(n.id)]
+              .map((i) => nodeSel.data().find((x) => x.id === i))
+              .filter((x) => x.role !== "Contact");
+          box.innerHTML = `<b>${esc(n.name)}</b> <span style="color:${COL[n.role]}">- ${esc(n.role === "Contact" ? "Other contact" : n.role)}</span>
+ <dl class="kv"><dt>ID</dt><dd>${n.id}</dd><dt>Flitter links</dt><dd>${n.links}</dd><dt>City</dt><dd>${esc(n.city)}</dd><dt>Country</dt><dd>${esc(n.country)}</dd><dt>City size</dt><dd>${esc(sizeOf(n.city))}</dd></dl>
+ ${ck.length ? `<ul class="chk">${ck.map(([ok, t]) => `<li class="${ok ? "ok" : "no"}">${esc(t)}</li>`).join("")}</ul>` : ""}
+ ${nb.length ? `<p class="note">Linked suspects: ${nb.map((x) => esc(x.name)).join(", ")}</p>` : ""}`;
+        }
+        function setScen(s) {
+          cur = s;
+          sel = null;
+          document.getElementById("bA").setAttribute("aria-pressed", s === "A");
+          document.getElementById("bB").setAttribute("aria-pressed", s === "B");
+          render();
+        }
+        document.getElementById("bA").onclick = () => setScen("A");
+        document.getElementById("bB").onclick = () => setScen("B");
+        document.getElementById("ctx").onchange = render;
+        document.getElementById("q").addEventListener("keydown", (e) => {
+          if (e.key !== "Enter") return;
+          const v = e.target.value.trim().toLowerCase().replace(/^@/, "");
+          const hit =
+            nodeSel
+              .data()
+              .find(
+                (n) => String(n.id) === v || n.name.toLowerCase() === "@" + v,
+              ) || nodeSel.data().find((n) => n.name.toLowerCase().includes(v));
+          if (hit) select(hit);
+        });
+        let rt;
+        new ResizeObserver(() => {
+          clearTimeout(rt);
+          rt = setTimeout(() => DATA && render(), 200);
+        }).observe(fig);
+      }
+    </script>
+  </body>
+</html>

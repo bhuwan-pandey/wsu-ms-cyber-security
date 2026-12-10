@@ -1,0 +1,3 @@
+intext1
+
+source code represents the part of the programming language itself. You may use a text editor to write your source code file.

@@ -1,0 +1,22 @@
+ID	FlitterName	Role	City	Country	Links
+100	@schaffter	Employee	Prounov	Flovania	40
+194	@reitenspies	Handler	Prounov	Flovania	33
+261	@kushnir	Handler	Prounov	Flovania	31
+563	@pettersson	Handler	Prounov	Flovania	37
+4994	@good	Middleman (Boris)	Kannvic	Flovania	5
+1612	@moilanen	Middleman's other contact	Prounov	Flovania	15
+4	@szemeredi	Fearless Leader	Kouvnic	Flovania	256
+92	@tolbert	Leader's international contact	Tulamuk	Trium	41
+282	@decker	Leader's international contact	Otello	Posana	22
+551	@chandru	Leader's international contact	Otello	Posana	5
+589	@kodama	Leader's international contact	Tulamuk	Trium	10
+629	@nakhaeizadeh	Leader's international contact	Otello	Posana	10
+1450	@barvinok	Leader's international contact	Otello	Posana	16
+1630	@heyderhoff	Leader's international contact	Otello	Posana	7
+2077	@streng	Leader's international contact	Otello	Posana	6
+2103	@wotawa	Leader's international contact	Transpasko	Transak	11
+3235	@reed	Leader's international contact	Tulamuk	Trium	7
+3946	@hogstedt	Leader's international contact	Transpasko	Transak	5
+4776	@bolotov	Leader's international contact	Transpasko	Transak	6
+5078	@avouris	Leader's international contact	Otello	Posana	6
+5561	@wenocur	Leader's international contact	Tulamuk	Trium	5
